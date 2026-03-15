@@ -3,3 +3,4 @@ venv
 .vscode
 *.pyc
 outputs/*.md
+outputs/*.json

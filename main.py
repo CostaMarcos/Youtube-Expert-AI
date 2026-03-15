@@ -4,11 +4,14 @@ Entry point principal para análise de canal do YouTube.
 Uso:
     python main.py --channel UCxxxxxxxxxxxxxxxxxxxxxx
     python main.py --channel https://youtube.com/@nomedocanal
+    python main.py --channel @nomedocanal --output minha_analise
 """
 
 import argparse
+import json
 import os
 import sys
+from datetime import datetime, timezone
 
 from dotenv import load_dotenv
 
@@ -57,7 +60,6 @@ def run_analysis(channel_id: str, verbose: bool = False) -> dict:
         "thumbnail_analyst": {},
         "comments_analyst": {},
         "transcript_analyst": {},
-        "final_insights": {},
         "synthesizer": {},
         "messages": [],
         "error": None,
@@ -81,6 +83,28 @@ def run_analysis(channel_id: str, verbose: bool = False) -> dict:
     return result
 
 
+def build_json_output(result: dict) -> dict:
+    """
+    Constrói o payload JSON estruturado a partir do resultado da análise.
+    Este arquivo é destinado ao consumo por agents futuros (ex: gerador de títulos).
+    """
+    final_insights = result.get("synthesizer", {})
+    
+    if final_insights:
+        final_insights = json.loads(final_insights)
+
+    return {
+        "channel_id": result.get("channel_id", "N/A"),
+        "analyzed_at": datetime.now(timezone.utc).isoformat(),
+        "schema_version": "1.0",
+        "title_patterns": final_insights.get("title_patterns", {}),
+        "thumbnail_patterns": final_insights.get("thumbnail_patterns", {}),
+        "audience_analysis": final_insights.get("audience_analysis", {}),
+        "content_structure": final_insights.get("content_structure", {}),
+        "next_video_recommendations": final_insights.get("next_video_recommendations", {}),
+    }
+
+
 def build_markdown_report(result: dict) -> str:
     """Constrói um relatório completo em Markdown a partir do resultado da análise."""
     channel_id = result.get("channel_id", "N/A")
@@ -94,7 +118,6 @@ def build_markdown_report(result: dict) -> str:
         ("comments_analyst",  "💬 Análise de Comentários"),
         ("transcript_analyst","📄 Análise de Transcrições"),
         ("final_insights",    "🚀 Insumos para o Próximo Vídeo"),
-        ("synthesizer",       "🧠 Síntese Final"),
     ]
 
     for key, heading in sections:
@@ -105,8 +128,6 @@ def build_markdown_report(result: dict) -> str:
         lines.append("\n---\n")
 
     lines.append("## 🚀 Insumos para o Próximo Vídeo\n")
-    final = result.get("final_insights", {}).get("raw_response", "").strip()
-    lines.append(final if final else "_Síntese não disponível._")
     lines.append("")
 
     return "\n".join(lines)
@@ -127,13 +148,22 @@ def main():
     result = run_analysis(channel_id=args.channel, verbose=True)
 
     channel_id = result.get("channel_id", "canal_youtube")
-    # Extrai o nome do canal da URL (ex: @GutoGalego) ou usa o ID diretamente
     safe_name = channel_id.rstrip("/").split("/")[-1].lstrip("@") or "canal_youtube"
-    file_output = f"analise_{safe_name}.md"
+    base_name = f"analise_{safe_name}"
 
-    with open(f"outputs/{file_output}", "w", encoding="utf-8") as f:
+    os.makedirs("outputs", exist_ok=True)
+
+    # Arquivo de relatório humano (Markdown)
+    md_path = f"outputs/{base_name}.md"
+    with open(md_path, "w", encoding="utf-8") as f:
         f.write(build_markdown_report(result))
-    print(f"\n💾 Resultado salvo em: outputs/{file_output}")
+    print(f"📄 Relatório salvo em:  {md_path}")
+
+    # Arquivo estruturado para agents (JSON)
+    json_path = f"outputs/{base_name}_analysis.json"
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(build_json_output(result), f, ensure_ascii=False, indent=2)
+    print(f"🗂️  Dados estruturados: {json_path}")
 
 
 if __name__ == "__main__":
