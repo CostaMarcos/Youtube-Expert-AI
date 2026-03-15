@@ -1,0 +1,11 @@
+langgraph>=0.2.0
+langchain>=0.3.0
+langchain-openai>=0.2.0
+langchain-core>=0.3.0
+python-dotenv>=1.0.0
+
+# Para as tools do YouTube (implementar depois)
+google-api-python-client>=2.0.0   # YouTube Data API v3
+youtube-transcript-api>=0.6.0     # Transcrições de vídeos
+Pillow>=10.0.0                     # Processamento de imagens (thumbnails)
+requests>=2.31.0                   # Download de thumbnails
