@@ -13,6 +13,9 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
+from datetime import datetime, timezone
+
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -23,6 +26,8 @@ from api.jobs import job_store
 from api.models import AnalyzeRequest, JobCreatedResponse, JobListResponse, JobResponse
 
 
+OUTPUT_DIR = "server/outputs"
+
 # ---------------------------------------------------------------------------
 # LLM singleton: inicializado uma vez no startup para reutilização
 # ---------------------------------------------------------------------------
@@ -31,11 +36,26 @@ _llm = None
 _graph = None
 
 
+def get_llm():
+    """Inicializa e retorna o modelo de linguagem."""
+    from langchain_openai import ChatOpenAI
+
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key or api_key == "your_openai_api_key_here":
+        print("❌ Configure OPENAI_API_KEY no arquivo .env")
+        sys.exit(1)
+
+    return ChatOpenAI(
+        model="gpt-4o-mini",
+        temperature=0.2,
+        api_key=api_key,
+    )
+
+
 def _get_graph() -> CompiledStateGraph:
     """Inicializa (lazy) o LLM e o grafo LangGraph. Reutiliza entre requests."""
     global _llm, _graph
     if _graph is None:
-        from main import get_llm
         from graph.workflow import build_graph
         _llm = get_llm()
         _graph = build_graph(_llm)
@@ -43,8 +63,61 @@ def _get_graph() -> CompiledStateGraph:
 
 
 # ---------------------------------------------------------------------------
+# Utils: Funções auxiliares para execução do job de análise em background (thread pool)
+# ---------------------------------------------------------------------------
+
+
+def build_json_output(result: dict) -> dict:
+    """
+    Constrói o payload JSON estruturado a partir do resultado da análise.
+    Este arquivo é destinado ao consumo por agents futuros (ex: gerador de títulos).
+    """
+    final_insights = result.get("final_insights", {})
+
+    return {
+        "channel_id": result.get("channel_id", "N/A"),
+        "analyzed_at": datetime.now(timezone.utc).isoformat(),
+        "schema_version": "1.0",
+        "title_patterns": final_insights.get("title_patterns", {}),
+        "thumbnail_patterns": final_insights.get("thumbnail_patterns", {}),
+        "audience_analysis": final_insights.get("audience_analysis", {}),
+        "content_structure": final_insights.get("content_structure", {}),
+        "next_video_recommendations": final_insights.get("next_video_recommendations", {}),
+    }
+
+
+def build_markdown_report(result: dict) -> str:
+    """Constrói um relatório completo em Markdown a partir do resultado da análise."""
+    channel_id = result.get("channel_id", "N/A")
+    lines = [
+        f"# Análise de Canal YouTube: `{channel_id}`\n",
+    ]
+
+    sections = [
+        ("title_analysis",     "🔤 Análise de Títulos"),
+        ("thumbnail_analysis", "🖼️ Análise de Thumbnails"),
+        ("comments_analysis",  "💬 Análise de Comentários"),
+        ("transcript_analysis","📄 Análise de Transcrições"),
+        ("final_insights",    "🚀 Insumos para o Próximo Vídeo"),
+    ]
+
+    for key, heading in sections:
+        analysis = result.get(key, {})
+        lines.append(f"## {heading}\n")
+        content = analysis.get("raw_response", "_Análise não disponível._")
+        lines.append(content)
+        lines.append("\n---\n")
+
+    lines.append("## 🚀 Insumos para o Próximo Vídeo\n")
+    lines.append("")
+
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
 # Worker: executa a análise em background
 # ---------------------------------------------------------------------------
+
 
 async def _run_analysis_job(job_id: str, channel_url: str) -> None:
     """Executa run_analysis em thread pool para não bloquear o event loop."""
@@ -56,16 +129,15 @@ async def _run_analysis_job(job_id: str, channel_url: str) -> None:
         safe_name = channel_id.rstrip("/").split("/")[-1].lstrip("@") or "canal_youtube"
         base_name = f"analise_{safe_name}"
 
-        os.makedirs("outputs", exist_ok=True)
+        os.makedirs(OUTPUT_DIR, exist_ok=True)
 
         # Salva relatório Markdown
-        from main import build_markdown_report, build_json_output
-        md_path = f"outputs/{base_name}.md"
+        md_path = f"{OUTPUT_DIR}/{base_name}.md"
         with open(md_path, "w", encoding="utf-8") as f:
             f.write(build_markdown_report(result))
 
         # Salva dados estruturados JSON
-        json_path = f"outputs/{base_name}_analysis.json"
+        json_path = f"{OUTPUT_DIR}/{base_name}_analysis.json"
         structured = build_json_output(result)
         with open(json_path, "w", encoding="utf-8") as f:
             json.dump(structured, f, ensure_ascii=False, indent=2)
