@@ -59,9 +59,9 @@ class JobResponse(BaseModel):
         default=None,
         description="Resultado estruturado da análise (populado quando status=completed)",
     )
-    output_files: dict[str, str] | None = Field(
+    report_markdown: str | None = Field(
         default=None,
-        description="Caminhos dos arquivos salvos em outputs/",
+        description="Relatório completo em Markdown (populado quando status=completed)",
     )
     error: str | None = None
     created_at: datetime

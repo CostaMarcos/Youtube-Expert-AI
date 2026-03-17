@@ -11,7 +11,6 @@ Endpoints:
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import sys
 from datetime import datetime, timezone
@@ -19,14 +18,12 @@ from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import JSONResponse
 from langgraph.graph.state import CompiledStateGraph
 
 from api.jobs import job_store
 from api.models import AnalyzeRequest, JobCreatedResponse, JobListResponse, JobResponse
+from services.mongo import connect_db, disconnect_db
 
-
-OUTPUT_DIR = "server/outputs"
 
 # ---------------------------------------------------------------------------
 # LLM singleton: inicializado uma vez no startup para reutilização
@@ -121,36 +118,21 @@ def build_markdown_report(result: dict) -> str:
 
 async def _run_analysis_job(job_id: str, channel_url: str) -> None:
     """Executa run_analysis em thread pool para não bloquear o event loop."""
-    job_store.mark_running(job_id)
+    await job_store.mark_running(job_id)
     try:
         result = await asyncio.to_thread(_execute_analysis, channel_url)
 
         channel_id = result.get("channel_id", "canal_youtube")
-        safe_name = channel_id.rstrip("/").split("/")[-1].lstrip("@") or "canal_youtube"
-        base_name = f"analise_{safe_name}"
 
-        os.makedirs(OUTPUT_DIR, exist_ok=True)
-
-        # Salva relatório Markdown
-        md_path = f"{OUTPUT_DIR}/{base_name}.md"
-        with open(md_path, "w", encoding="utf-8") as f:
-            f.write(build_markdown_report(result))
-
-        # Salva dados estruturados JSON
-        json_path = f"{OUTPUT_DIR}/{base_name}_analysis.json"
-        structured = build_json_output(result)
-        with open(json_path, "w", encoding="utf-8") as f:
-            json.dump(structured, f, ensure_ascii=False, indent=2)
-
-        job_store.mark_completed(
+        await job_store.mark_completed(
             job_id=job_id,
             channel_id=channel_id,
-            result=structured,
-            output_files={"markdown": md_path, "json": json_path},
+            result=build_json_output(result),
+            report_markdown=build_markdown_report(result),
         )
 
     except Exception as exc:
-        job_store.mark_failed(job_id, error=str(exc))
+        await job_store.mark_failed(job_id, error=str(exc))
 
 
 def _execute_analysis(channel_url: str) -> dict:
@@ -178,9 +160,17 @@ def _execute_analysis(channel_url: str) -> dict:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Conecta ao MongoDB e carrega jobs existentes para o cache
+    mongo_uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
+    await connect_db(mongo_uri)
+    await job_store.load_from_db()
+
     # Pré-aquece o grafo no startup para evitar latência no primeiro request
     await asyncio.to_thread(_get_graph)
+
     yield
+
+    await disconnect_db()
 
 
 app = FastAPI(
@@ -213,7 +203,7 @@ async def start_analysis(request: AnalyzeRequest):
 
     Use **GET /api/analyze/{job_id}** para acompanhar o progresso e obter o resultado.
     """
-    job = job_store.create(channel_url=request.channel_url)
+    job = await job_store.create(channel_url=request.channel_url)
     asyncio.create_task(_run_analysis_job(job.job_id, request.channel_url))
     return JobCreatedResponse(
         job_id=job.job_id,
