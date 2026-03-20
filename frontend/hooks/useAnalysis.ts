@@ -1,15 +1,15 @@
 'use client'
 
 import { useAnalysisStore } from '@/store/analysisStore'
-import { startAnalysis, getAnalyzedChannels } from '@/services/api'
+import { getAnalyzedChannels } from '@/services/api'
 import { ChannelInfo, CompletedChannel } from '@/types/analysis'
 
 function toChannelInfo(ch: CompletedChannel): ChannelInfo {
   const info = ch.channel_info
   return {
-    id: ch.channel_id ?? ch.job_id,
+    id: ch.job_id,   // always use job_id as route param — reliable for fetching details
     title: info?.title ?? ch.channel_url,
-    handle: info?.custom_url ?? ch.channel_url,
+    handle: info?.custom_url ? `@${info.custom_url.replace(/^@/, '')}` : ch.channel_url,
     thumbnailUrl: info?.thumbnail_url ?? '',
     subscriberCount: String(info?.subscriber_count ?? 0),
     videoCount: String(info?.video_count ?? 0),
@@ -22,13 +22,7 @@ function toChannelInfo(ch: CompletedChannel): ChannelInfo {
 export function useAnalysis() {
   const {
     channelId,
-    status,
-    finalInsights,
-    error,
     analyzedChannels,
-    startAnalysis: setRunning,
-    setAnalysisResult,
-    addAnalyzedChannel,
     setAnalyzedChannels,
     setChannelId,
   } = useAnalysisStore()
@@ -42,15 +36,5 @@ export function useAnalysis() {
     }
   }
 
-  async function runAnalysis() {
-    setRunning()
-    try {
-      const result = await startAnalysis({ channel_url: channelId })
-      setAnalysisResult(result)
-    } catch (err) {
-      useAnalysisStore.setState({ status: 'error', error: (err as Error).message })
-    }
-  }
-
-  return { channelId, status, finalInsights, error, analyzedChannels, setChannelId, runAnalysis, fetchChannels }
+  return { channelId, analyzedChannels, setChannelId, fetchChannels }
 }

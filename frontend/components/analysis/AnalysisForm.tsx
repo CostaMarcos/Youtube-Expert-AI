@@ -4,14 +4,17 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
+import { Spinner } from '@/components/ui/Spinner'
 import { useAnalysis } from '@/hooks/useAnalysis'
+import { startAnalysis } from '@/services/api'
 
 export function AnalysisForm() {
   const router = useRouter()
   const { channelId, setChannelId } = useAnalysis()
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const value = channelId.trim()
     if (!value) {
@@ -19,9 +22,14 @@ export function AnalysisForm() {
       return
     }
     setError('')
-    // Extract channel id from URL or use handle as-is
-    const encoded = encodeURIComponent(value)
-    router.push(`/analysis/${encoded}`)
+    setLoading(true)
+    try {
+      const job = await startAnalysis({ channel_url: value })
+      router.push(`/analysis/${encodeURIComponent(job.job_id)}`)
+    } catch (err) {
+      setError((err as Error).message)
+      setLoading(false)
+    }
   }
 
   return (
@@ -37,10 +45,11 @@ export function AnalysisForm() {
           placeholder="youtube.com/@canal ou UCxxxxxxxxx"
           error={error}
           autoComplete="off"
+          disabled={loading}
         />
       </div>
-      <Button type="submit" size="lg" className="shrink-0 sm:mt-0">
-        Analisar
+      <Button type="submit" size="lg" className="shrink-0 sm:mt-0" disabled={loading}>
+        {loading ? <Spinner /> : 'Analisar'}
       </Button>
     </form>
   )

@@ -4,15 +4,25 @@ import { useEffect, useState } from 'react'
 import { useAnalysis } from '@/hooks/useAnalysis'
 import { ChannelCard } from '@/components/analysis/ChannelCard'
 import { Spinner } from '@/components/ui/Spinner'
+import { ChannelInfo } from '@/types/analysis'
 
 export function AnalyzedChannelsList() {
   const { analyzedChannels, fetchChannels } = useAnalysis()
   const [loading, setLoading] = useState(true)
+  const [channels, setChannels] = useState<ChannelInfo[]>([])
 
   useEffect(() => {
     fetchChannels().finally(() => setLoading(false))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    setChannels(analyzedChannels)
+  }, [analyzedChannels])
+
+  function handleDelete(id: string) {
+    setChannels((prev) => prev.filter((c) => c.id !== id))
+  }
 
   if (loading) {
     return (
@@ -22,7 +32,7 @@ export function AnalyzedChannelsList() {
     )
   }
 
-  if (analyzedChannels.length === 0) return null
+  if (channels.length === 0) return null
 
   return (
     <section className="mt-10">
@@ -30,8 +40,8 @@ export function AnalyzedChannelsList() {
         Canais Analisados
       </h2>
       <div className="flex flex-col gap-3">
-        {analyzedChannels.map((channel) => (
-          <ChannelCard key={channel.id} channel={channel} />
+        {channels.map((channel) => (
+          <ChannelCard key={channel.id} channel={channel} onDelete={handleDelete} />
         ))}
       </div>
     </section>

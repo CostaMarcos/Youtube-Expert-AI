@@ -8,7 +8,11 @@ Uso:
 """
 
 import argparse
+
 import uvicorn
+from dotenv import load_dotenv
+
+load_dotenv()
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Inicia o servidor da API YouTube Analyzer.")

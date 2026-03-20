@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { AnalysisRequest, AnalysisResponse, CompletedChannelsResponse } from '@/types/analysis'
+import { AnalysisRequest, CompletedChannelsResponse, JobResponse } from '@/types/analysis'
 
 export const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000',
@@ -15,14 +15,18 @@ api.interceptors.response.use(
   },
 )
 
-export async function startAnalysis(req: AnalysisRequest): Promise<AnalysisResponse> {
-  const { data } = await api.post<AnalysisResponse>('/api/analyze', req)
+export async function startAnalysis(req: AnalysisRequest): Promise<JobResponse> {
+  const { data } = await api.post<JobResponse>('/api/analyze', req)
   return data
 }
 
-export async function getAnalysisStatus(jobId: string): Promise<AnalysisResponse> {
-  const { data } = await api.get<AnalysisResponse>(`/api/analyze/${jobId}`)
+export async function getJob(jobId: string): Promise<JobResponse> {
+  const { data } = await api.get<JobResponse>(`/api/analyze/${jobId}`)
   return data
+}
+
+export async function deleteJob(jobId: string): Promise<void> {
+  await api.delete(`/api/analyze/${jobId}`)
 }
 
 export async function getAnalyzedChannels(): Promise<CompletedChannelsResponse> {

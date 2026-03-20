@@ -64,6 +64,7 @@ class JobResponse(BaseModel):
         description="Relatório completo em Markdown (populado quando status=completed)",
     )
     error: str | None = None
+    channel_info: dict[str, Any] | None = None
     created_at: datetime
     started_at: datetime | None = None
     completed_at: datetime | None = None

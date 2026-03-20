@@ -267,6 +267,51 @@ python main.py --channel UCxxxxxx --output resultado.json
 
 ---
 
+## Manutenção da Documentação
+
+Este projeto possui um sistema de documentação vivo. **Toda alteração no código deve ser refletida nos arquivos markdown correspondentes.**
+
+### Arquivos de documentação e o que cobrem
+
+| Arquivo | Atualizar quando... |
+|---|---|
+| [`MAP.md`](MAP.md) | Criar/deletar arquivos, mover diretórios, adicionar variáveis de ambiente, mudar o fluxo geral |
+| [`server/agents/README.md`](server/agents/README.md) | Criar/editar/deletar qualquer agent em `server/agents/` |
+| [`server/tools/README.md`](server/tools/README.md) | Criar/editar/deletar tools em `server/tools/youtube_tools.py` ou `server/tools/tool_executor.py` |
+| [`server/graph/README.md`](server/graph/README.md) | Editar `server/graph/workflow.py` (nós, arestas, roteamento) |
+| [`server/state/README.md`](server/state/README.md) | Adicionar/remover/renomear campos em `server/state/state.py` |
+| [`server/api/README.md`](server/api/README.md) | Criar/editar endpoints em `server/api/app.py`, alterar `JobStore` em `jobs.py`, alterar modelos em `models.py` |
+| [`server/services/README.md`](server/services/README.md) | Editar `server/services/mongo.py` ou adicionar novos serviços em `server/services/` |
+| [`frontend/MAP.md`](frontend/MAP.md) | Criar/editar/deletar qualquer arquivo em `frontend/` |
+
+### Regra obrigatória
+
+> **Nunca finalize uma tarefa que modifique código sem antes atualizar o(s) markdown(s) correspondente(s).**
+
+A ordem correta é sempre:
+1. Fazer a alteração no código
+2. Atualizar o markdown do diretório afetado (`README.md` ou `MAP.md`)
+3. Se a mudança impactar a visão geral (novo arquivo, novo endpoint, novo agent), atualizar também o `MAP.md` raiz
+
+### O que atualizar em cada tipo de operação
+
+**Criar um arquivo novo:**
+- Adicionar entrada na tabela do `README.md` do diretório
+- Documentar todas as funções/classes exportadas (assinatura, o que faz, quem usa)
+- Adicionar ao `MAP.md` raiz se for um componente relevante da arquitetura
+
+**Editar um arquivo existente:**
+- Atualizar a descrição da função/classe alterada no `README.md` correspondente
+- Se a assinatura de uma função mudou, atualizar todas as seções que a referenciam (inclusive "Usado por" / "Chamado por")
+- Se campos do estado foram alterados, atualizar `server/state/README.md` e a tabela em `MAP.md`
+
+**Deletar um arquivo:**
+- Remover a entrada do `README.md` do diretório
+- Remover referências em outros `README.md` que listavam esse arquivo como dependência
+- Remover do `MAP.md` raiz
+
+---
+
 ## Roadmap de Implementação
 
 As seguintes tools estão definidas como stub e aguardam implementação:
