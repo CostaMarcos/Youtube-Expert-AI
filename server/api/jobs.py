@@ -85,12 +85,14 @@ class JobStore:
         self,
         job_id: str,
         channel_id: str,
+        channel_info: dict,
         result: dict[str, Any],
         report_markdown: str,
     ) -> None:
         await self._update(job_id, {
             "status": JobStatus.completed,
             "channel_id": channel_id,
+            "channel_info": channel_info,
             "result": result,
             "report_markdown": report_markdown,
             "completed_at": datetime.now(timezone.utc),

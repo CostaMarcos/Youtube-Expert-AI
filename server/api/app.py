@@ -6,6 +6,7 @@ Endpoints:
     POST /api/analyze             → inicia análise de um canal (retorna job_id)
     GET  /api/analyze/{job_id}    → consulta status/resultado de um job
     GET  /api/jobs                → lista todos os jobs
+    GET  /api/channels            → lista canais com análise concluída
 """
 
 from __future__ import annotations
@@ -20,10 +21,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from langgraph.graph.state import CompiledStateGraph
 
-from api.jobs import job_store
-from api.models import AnalyzeRequest, JobCreatedResponse, JobListResponse, JobResponse
-from services.mongo import connect_db, disconnect_db
+from api.jobs import job_store, COLLECTION
+from api.models import AnalyzeRequest, ChannelListResponse, ChannelSummary, JobCreatedResponse, JobListResponse, JobResponse
+from services.mongo import connect_db, disconnect_db, get_db
 
+from tools.youtube_tools import get_channel_info
 
 # ---------------------------------------------------------------------------
 # LLM singleton: inicializado uma vez no startup para reutilização
@@ -120,13 +122,16 @@ async def _run_analysis_job(job_id: str, channel_url: str) -> None:
     """Executa run_analysis em thread pool para não bloquear o event loop."""
     await job_store.mark_running(job_id)
     try:
+
         result = await asyncio.to_thread(_execute_analysis, channel_url)
 
         channel_id = result.get("channel_id", "canal_youtube")
+        channel_info = get_channel_info(channel_id)
 
         await job_store.mark_completed(
             job_id=job_id,
             channel_id=channel_id,
+            channel_info=channel_info,
             result=build_json_output(result),
             report_markdown=build_markdown_report(result),
         )
@@ -238,3 +243,27 @@ async def get_analysis(job_id: str):
 async def list_jobs():
     jobs = job_store.all()
     return JobListResponse(total=len(jobs), jobs=jobs)
+
+
+@app.get(
+    "/api/channels",
+    response_model=ChannelListResponse,
+    tags=["Análise"],
+    summary="Lista canais com análise concluída",
+)
+async def list_completed_channels():
+    """
+    Retorna todos os canais cujos jobs foram concluídos com `status == "completed"`,
+    consultando diretamente a coleção `analysis_jobs` no MongoDB.
+    """
+    col = get_db()[COLLECTION]
+    channels: list[ChannelSummary] = []
+    async for doc in col.find({"status": "completed"}, {"_id": 1, "channel_url": 1, "channel_id": 1, "completed_at": 1, "channel_info": 1}):
+        channels.append(ChannelSummary(
+            job_id=doc["_id"],
+            channel_url=doc.get("channel_url", ""),
+            channel_id=doc.get("channel_id"),
+            completed_at=doc.get("completed_at"),
+            channel_info=doc.get("channel_info"),
+        ))
+    return ChannelListResponse(total=len(channels), channels=channels)

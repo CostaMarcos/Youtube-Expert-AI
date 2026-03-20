@@ -72,6 +72,61 @@ def _best_thumbnail_url(thumbnails: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Tools de informações do canal
+# ---------------------------------------------------------------------------
+
+def get_channel_info(channel_id: str) -> dict:
+    """
+    Retorna informações detalhadas de um canal do YouTube: nome, descrição,
+    imagem, banner, estatísticas e metadados.
+
+    Args:
+        channel_id: ID (UCxxxxxx), handle (@nome) ou URL do canal do YouTube.
+
+    Returns:
+        Dict com: channel_id, title, description, custom_url, published_at,
+        country, thumbnail_url, banner_url, subscriber_count, view_count,
+        video_count, keywords.
+    """
+    youtube = _get_youtube_client()
+    resolved_id = _resolve_channel_id(channel_id)
+
+    resp = youtube.channels().list(
+        part="snippet,statistics,brandingSettings",
+        id=resolved_id,
+    ).execute()
+
+    items = resp.get("items", [])
+    if not items:
+        raise ValueError(f"Canal não encontrado: {channel_id}")
+
+    item = items[0]
+    snippet = item.get("snippet", {})
+    stats = item.get("statistics", {})
+    branding = item.get("brandingSettings", {})
+    channel_branding = branding.get("channel", {})
+    image_branding = branding.get("image", {})
+
+    return {
+        "channel_id": resolved_id,
+        "title": snippet.get("title", ""),
+        "description": snippet.get("description", ""),
+        "custom_url": snippet.get("customUrl", ""),
+        "published_at": snippet.get("publishedAt", ""),
+        "country": snippet.get("country", ""),
+        "thumbnail_url": _best_thumbnail_url(snippet.get("thumbnails", {})),
+        "banner_url": image_branding.get(
+            "bannerExternalUrl",
+            channel_branding.get("bannerExternalUrl", ""),
+        ),
+        "subscriber_count": int(stats.get("subscriberCount", 0)),
+        "view_count": int(stats.get("viewCount", 0)),
+        "video_count": int(stats.get("videoCount", 0)),
+        "keywords": channel_branding.get("keywords", ""),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Tools do TitleAnalystAgent
 # ---------------------------------------------------------------------------
 

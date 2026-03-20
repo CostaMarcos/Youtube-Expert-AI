@@ -76,3 +76,20 @@ class JobResponse(BaseModel):
 class JobListResponse(BaseModel):
     total: int
     jobs: list[JobResponse]
+
+
+# ---------------------------------------------------------------------------
+# Response: canais analisados (completed)
+# ---------------------------------------------------------------------------
+
+class ChannelSummary(BaseModel):
+    job_id: str
+    channel_url: str
+    channel_id: str | None = None
+    completed_at: datetime | None = None
+    channel_info: dict[str, Any] | None = None
+
+
+class ChannelListResponse(BaseModel):
+    total: int
+    channels: list[ChannelSummary]
